@@ -2,6 +2,17 @@
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 interface ProcessResult {
   fileId: string;
@@ -25,7 +36,6 @@ function ReportContent() {
 
   useEffect(() => {
     if (sessionId) {
-      // Generate report
       fetch('/api/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -39,7 +49,6 @@ function ReportContent() {
         })
         .catch(console.error);
 
-      // Load results
       fetch(`/api/process?sessionId=${sessionId}`)
         .then(res => res.json())
         .then(data => {
@@ -62,91 +71,105 @@ function ReportContent() {
     URL.revokeObjectURL(url);
   }, [report, sessionId]);
 
+  const completed = results.filter(r => r.status === 'completed').length;
+  const errors = results.filter(r => r.status === 'error').length;
+
   return (
-    <div className="min-h-screen bg-gray-50 py-8 px-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">分析报告</h1>
-          <button
-            onClick={downloadReport}
-            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-          >
+    <div className="min-h-screen bg-muted/30">
+      <div className="max-w-4xl mx-auto py-12 px-4">
+        <div className="flex justify-between items-center mb-8">
+          <h1 className="text-3xl font-bold tracking-tight">分析报告</h1>
+          <Button onClick={downloadReport}>
             下载 Markdown
-          </button>
+          </Button>
         </div>
 
         {loading ? (
-          <div className="text-center py-8">
-            <p className="text-gray-500">生成报告中...</p>
-          </div>
+          <Card>
+            <CardContent className="py-12 text-center text-muted-foreground">
+              生成报告中...
+            </CardContent>
+          </Card>
         ) : (
           <>
             {/* Summary */}
-            <div className="bg-white rounded-lg shadow p-4 mb-6">
-              <h3 className="font-semibold mb-3">处理结果概览</h3>
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div className="p-3 bg-blue-50 rounded">
-                  <p className="text-2xl font-bold text-blue-600">{results.length}</p>
-                  <p className="text-sm text-gray-600">总文件数</p>
-                </div>
-                <div className="p-3 bg-green-50 rounded">
-                  <p className="text-2xl font-bold text-green-600">
-                    {results.filter(r => r.status === 'completed').length}
-                  </p>
-                  <p className="text-sm text-gray-600">成功处理</p>
-                </div>
-                <div className="p-3 bg-red-50 rounded">
-                  <p className="text-2xl font-bold text-red-600">
-                    {results.filter(r => r.status === 'error').length}
-                  </p>
-                  <p className="text-sm text-gray-600">处理错误</p>
-                </div>
-              </div>
+            <div className="grid grid-cols-3 gap-4 mb-6">
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center">
+                    <p className="text-3xl font-bold text-primary">{results.length}</p>
+                    <p className="text-sm text-muted-foreground">总文件数</p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center">
+                    <p className="text-3xl font-bold text-green-600">{completed}</p>
+                    <p className="text-sm text-muted-foreground">成功处理</p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center">
+                    <p className="text-3xl font-bold text-red-600">{errors}</p>
+                    <p className="text-sm text-muted-foreground">处理错误</p>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
 
             {/* Results table */}
-            <div className="bg-white rounded-lg shadow overflow-hidden mb-6">
-              <table className="min-w-full">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">车辆ID</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">文件名</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">总行数</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">匹配数</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">耗时</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold">状态</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {results.map((result) => (
-                    <tr key={result.fileId} className="border-t hover:bg-gray-50">
-                      <td className="px-4 py-3 font-medium">{result.vehicleId}</td>
-                      <td className="px-4 py-3 text-sm">{result.filename}</td>
-                      <td className="px-4 py-3 text-sm">{result.totalLines}</td>
-                      <td className="px-4 py-3 text-sm font-semibold text-green-600">
-                        {result.matchedLines}
-                      </td>
-                      <td className="px-4 py-3 text-sm">{result.processingTime}ms</td>
-                      <td className="px-4 py-3">
-                        {result.status === 'completed' ? (
-                          <span className="text-green-500">完成</span>
-                        ) : (
-                          <span className="text-red-500">{result.error}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle className="text-lg">处理结果</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>车辆ID</TableHead>
+                      <TableHead>文件名</TableHead>
+                      <TableHead className="text-right">总行数</TableHead>
+                      <TableHead className="text-right">匹配数</TableHead>
+                      <TableHead className="text-right">耗时</TableHead>
+                      <TableHead>状态</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {results.map((result) => (
+                      <TableRow key={result.fileId}>
+                        <TableCell className="font-medium">{result.vehicleId}</TableCell>
+                        <TableCell className="text-muted-foreground">{result.filename}</TableCell>
+                        <TableCell className="text-right">{result.totalLines}</TableCell>
+                        <TableCell className="text-right font-semibold text-green-600">{result.matchedLines}</TableCell>
+                        <TableCell className="text-right text-muted-foreground">{result.processingTime}ms</TableCell>
+                        <TableCell>
+                          {result.status === 'completed' ? (
+                            <Badge variant="outline" className="text-green-600 border-green-200">完成</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-red-600 border-red-200">{result.error}</Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
 
             {/* Markdown preview */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <h3 className="font-semibold mb-3">Markdown 报告预览</h3>
-              <pre className="bg-gray-50 p-4 rounded text-sm overflow-x-auto whitespace-pre-wrap font-mono">
-                {report}
-              </pre>
-            </div>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Markdown 报告预览</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <pre className="bg-muted p-4 rounded-lg text-sm overflow-x-auto whitespace-pre-wrap font-mono">
+                  {report}
+                </pre>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>
@@ -156,7 +179,7 @@ function ReportContent() {
 
 export default function ReportPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-50 flex items-center justify-center">加载中...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-muted/30 flex items-center justify-center">加载中...</div>}>
       <ReportContent />
     </Suspense>
   );
