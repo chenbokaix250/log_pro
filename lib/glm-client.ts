@@ -18,6 +18,22 @@ export interface BailianResponse {
 
 const BAILIAN_API_URL = process.env.BAILIAN_API_URL || 'https://coding.dashscope.aliyuncs.com/apps/anthropic/v1/messages';
 
+// Add timeout controller
+async function fetchWithTimeout(url: string, options: RequestInit, timeout = 60000): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function callBailian(request: BailianRequest): Promise<BailianResponse> {
   const apiKey = process.env.BAILIAN_API_KEY || process.env.GLM_API_KEY;
 
@@ -27,14 +43,14 @@ export async function callBailian(request: BailianRequest): Promise<BailianRespo
 
   const body = {
     model: 'glm-5',
-    max_tokens: request.maxTokens || 2048,
+    max_tokens: request.maxTokens || 512,
     system: request.systemPrompt || '',
     messages: [
       { role: 'user', content: request.prompt },
     ],
   };
 
-  const response = await fetch(BAILIAN_API_URL, {
+  const response = await fetchWithTimeout(BAILIAN_API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -42,7 +58,7 @@ export async function callBailian(request: BailianRequest): Promise<BailianRespo
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify(body),
-  });
+  }, 60000);
 
   if (!response.ok) {
     const error = await response.text();
@@ -77,40 +93,27 @@ export async function generateRuleFromDescription(
   };
   semantic: string;
 }> {
-  const systemPrompt = `你是一个Android日志分析专家。用户会用自然语言描述他们想要查找的日志问题类型。
-你需要根据描述生成一个结构化的筛查规则，包含：
-1. 规则名称
-2. 正则匹配条件：需要关注的TAG、关键字、日志级别
-3. 语义描述：便于后续AI分析
+  const systemPrompt = `你是日志分析助手。只返回JSON，不要解释。
 
-请以JSON格式返回规则，格式如下：
-{
-  "name": "规则名称",
-  "regex": {
-    "tags": ["TAG1", "TAG2"],
-    "keywords": ["关键字1", "关键字2"],
-    "levels": ["E", "W"]
-  },
-  "semantic": "语义描述"
-}`;
+示例输出：
+{"name":"ANR问题","regex":{"tags":["ActivityManager"],"keywords":["ANR"],"levels":["E","W"]},"semantic":"查找ANR相关错误"}`;
 
-  const prompt = `用户描述：${description}
+  const prompt = `描述：${description}
 
-参考日志样本：
-${sampleLogs}
+日志：
+${sampleLogs.slice(0, 2000)}
 
-请生成匹配规则JSON。`;
+直接返回JSON：`;
 
   const response = await callBailian({
     prompt,
     systemPrompt,
-    maxTokens: 1024,
-    temperature: 0.3,
+    maxTokens: 200,
+    temperature: 0,
   });
 
   // Parse JSON from response
   try {
-    // Extract JSON from response (may be wrapped in markdown code block)
     let jsonStr = response.content;
     const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
     if (jsonMatch) {

@@ -39,7 +39,14 @@ export async function POST(request: NextRequest) {
     const logPath = path.join(TMP_DIR, sessionId, 'logs', firstFile.filename);
     const content = await fs.readFile(logPath, 'utf-8');
     const lines = content.split('\n').filter(l => l.trim() && !l.startsWith('//'));
-    const sampleLogs = lines.slice(0, 500).join('\n'); // First 500 lines as sample
+
+    // Sample 50 lines spread across the file for better coverage
+    const sampleLines: string[] = [];
+    const step = Math.max(1, Math.floor(lines.length / 50));
+    for (let i = 0; i < lines.length && sampleLines.length < 50; i += step) {
+      sampleLines.push(lines[i]);
+    }
+    const sampleLogs = sampleLines.join('\n');
 
     // Generate rule using GLM-5
     const rule = await generateRuleFromDescription(description, sampleLogs);
