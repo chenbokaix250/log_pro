@@ -18,26 +18,42 @@ export function generateMarkdownReport(data: ReportData): string {
   lines.push(`**筛查规则**: ${data.ruleName}`);
   lines.push('');
 
-  // Summary table
+  // Collect all categories from all results
+  const allCategories = new Set<string>();
+  for (const result of data.results) {
+    Object.keys(result.categories).forEach(cat => allCategories.add(cat));
+  }
+  const categoryList = Array.from(allCategories);
+
+  // Summary table - dynamic columns based on actual categories
   lines.push('## 统计总览');
   lines.push('');
-  lines.push('| 车辆ID | 日志文件 | 匹配条数 | ANR | DisplayPowerController | PowerManagerService | PMS | CPMS | 状态 |');
-  lines.push('|--------|----------|----------|-----|------------------------|---------------------|-----|------|------|');
 
-  const completed = data.results.filter(r => r.status === 'completed');
+  // Table header
+  let header = '| 车辆ID | 日志文件 | 匹配条数';
+  let separator = '|--------|----------|----------';
+  for (const cat of categoryList) {
+    header += ` | ${cat}`;
+    separator += ` |------`;
+  }
+  header += ' | 状态 |';
+  separator += ' |------|';
+
+  lines.push(header);
+  lines.push(separator);
+
   const errors = data.results.filter(r => r.status === 'error');
 
   for (const result of data.results) {
-    const anr = result.categories['ANR'] || 0;
-    const display = result.categories['DisplayPowerController'] || 0;
-    const pmservice = result.categories['PowerManagerService'] || 0;
-    const pms = result.categories['PMS'] || 0;
-    const cpms = result.categories['CPMS'] || 0;
+    let row = `| ${result.vehicleId} | ${result.filename} | ${result.matchedLines}`;
+    for (const cat of categoryList) {
+      row += ` | ${result.categories[cat] || 0}`;
+    }
     const status = result.status === 'completed'
       ? (result.matchedLines > 0 ? '✅' : '⚠️ 无匹配')
       : '❌ 错误';
-
-    lines.push(`| ${result.vehicleId} | ${result.filename} | ${result.matchedLines} | ${anr} | ${display} | ${pmservice} | ${pms} | ${cpms} | ${status} |`);
+    row += ` | ${status} |`;
+    lines.push(row);
   }
 
   lines.push('');

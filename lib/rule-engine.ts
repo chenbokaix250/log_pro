@@ -68,18 +68,17 @@ export function matchEntry(entry: LogEntry, rule: RuleConfig): MatchResult | nul
     try {
       const customRegex = new RegExp(rule.regex.customPattern, 'i');
       if (customRegex.test(entry.raw)) {
-        // Determine category based on tag or content
+        // For custom pattern, categorize based on what matched, not TAG
+        // This ensures user's regex intent is preserved
         let category = 'CustomMatch';
-        if (entry.tag.includes('ActivityManager') || entry.message.includes('ANR')) {
-          category = 'ANR';
-        } else if (entry.tag.includes('DisplayPowerController')) {
-          category = 'DisplayPowerController';
-        } else if (entry.tag.includes('PowerManagerService')) {
-          category = 'PowerManagerService';
-        } else if (entry.tag.includes('PMS')) {
-          category = 'PMS';
-        } else if (entry.tag.includes('CPMS')) {
-          category = 'CPMS';
+
+        // Only use TAG-based categorization if user's pattern explicitly matches TAG patterns
+        const tagBasedCategories = ['ANR', 'DisplayPowerController', 'PowerManagerService', 'PMS', 'CPMS'];
+        for (const cat of tagBasedCategories) {
+          if (customRegex.source.includes(cat) || customRegex.test(cat)) {
+            category = cat;
+            break;
+          }
         }
 
         return {
@@ -119,17 +118,21 @@ export function matchEntry(entry: LogEntry, rule: RuleConfig): MatchResult | nul
     return null;
   }
 
-  // Determine category based on tag
+  // Determine category based on matched content
   let category = 'Other';
-  if (entry.tag.includes('ActivityManager') || entry.message.includes('ANR')) {
+
+  // Check which keyword or tag matched to determine category
+  const allMatched = [...matchedTags, ...matchedKeywords].join(' ').toLowerCase();
+
+  if (allMatched.includes('anr') || matchedTags.some(t => t.includes('ActivityManager'))) {
     category = 'ANR';
-  } else if (entry.tag.includes('DisplayPowerController')) {
+  } else if (allMatched.includes('displaypowercontroller') || allMatched.includes('display')) {
     category = 'DisplayPowerController';
-  } else if (entry.tag.includes('PowerManagerService')) {
+  } else if (allMatched.includes('powermanagerservice') || allMatched.includes('power')) {
     category = 'PowerManagerService';
-  } else if (entry.tag.includes('PMS')) {
+  } else if (allMatched.includes('pms')) {
     category = 'PMS';
-  } else if (entry.tag.includes('CPMS')) {
+  } else if (allMatched.includes('cpms')) {
     category = 'CPMS';
   }
 
