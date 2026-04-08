@@ -1,1 +1,0 @@
-{"name":"高CPU使用率检测","regex":{"tags":["ActivityManager"],"keywords":["CPU usage"],"levels":["E"]},"semantic":"提取日志中的CPU使用率数值，筛选并统计使用率超过50%的时刻"}

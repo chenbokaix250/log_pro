@@ -1,1 +1,0 @@
-{"name":"PMS关键字日志统计","regex":{"tags":["PMS"],"keywords":[],"levels":["E","W","I","D","V"]},"semantic":"筛选出TAG为PMS（通常指PackageManagerService）的所有级别日志，用于统计该关键字出现的次数及相关行为。"}

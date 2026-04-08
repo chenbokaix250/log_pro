@@ -15,6 +15,7 @@ interface RuleConfig {
     tags?: string[];
     keywords?: string[];
     levels?: string[];
+    customPattern?: string; // 用户自定义正则表达式
   };
   semantic: string;
 }
@@ -50,6 +51,8 @@ function AnalyzeContent() {
   const [rule, setRule] = useState<RuleConfig | null>(null);
   const [previewMatches, setPreviewMatches] = useState<MatchResult[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [customRegex, setCustomRegex] = useState('');
+  const [regexError, setRegexError] = useState('');
 
   useEffect(() => {
     if (sessionId) {
@@ -164,6 +167,74 @@ function AnalyzeContent() {
     });
   }, [rule]);
 
+  const updateCustomRegex = useCallback((pattern: string) => {
+    setCustomRegex(pattern);
+    setRegexError('');
+
+    // Validate regex
+    if (pattern.trim()) {
+      try {
+        new RegExp(pattern);
+      } catch (e) {
+        setRegexError('正则表达式语法错误');
+        return;
+      }
+    }
+
+    // Update rule with custom pattern
+    if (rule) {
+      setRule(prev => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          regex: {
+            ...prev.regex,
+            customPattern: pattern.trim() || undefined,
+          },
+        };
+      });
+    }
+  }, [rule]);
+
+  const applyCustomRegex = useCallback(() => {
+    if (!customRegex.trim() || regexError) return;
+
+    // Create a rule from custom regex if no rule exists
+    if (!rule) {
+      setRule({
+        name: '自定义正则规则',
+        regex: {
+          customPattern: customRegex.trim(),
+          levels: ['E', 'W'],
+        },
+        semantic: `匹配正则: ${customRegex}`,
+      });
+    }
+
+    // Trigger test
+    setPreviewLoading(true);
+    fetch('/api/test-rule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId,
+        rule: rule || {
+          name: '自定义正则规则',
+          regex: { customPattern: customRegex.trim() },
+          semantic: `匹配正则: ${customRegex}`,
+        }
+      }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          setPreviewMatches(data.matches || []);
+        }
+      })
+      .catch(console.error)
+      .finally(() => setPreviewLoading(false));
+  }, [customRegex, regexError, rule, sessionId]);
+
   const confirmAndBatch = useCallback(() => {
     // Save rule and go to batch upload page
     router.push(`/batch?sessionId=${sessionId}`);
@@ -241,6 +312,38 @@ function AnalyzeContent() {
                     </span>
                   ) : '生成筛查规则'}
                 </Button>
+              </CardContent>
+            </Card>
+
+            {/* Custom Regex Input */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">或输入正则表达式</CardTitle>
+                <CardDescription>直接输入正则表达式进行精确匹配</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={customRegex}
+                      onChange={(e) => updateCustomRegex(e.target.value)}
+                      placeholder="例如: ANR|crash|Fatal|Exception"
+                      className={regexError ? 'border-red-500' : ''}
+                    />
+                    <Button onClick={applyCustomRegex} disabled={!customRegex.trim() || !!regexError}>
+                      搜索
+                    </Button>
+                  </div>
+                  {regexError && (
+                    <p className="text-sm text-red-500 mt-1">{regexError}</p>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p><strong>示例:</strong></p>
+                  <p>• <code className="bg-muted px-1 rounded">ANR|crash</code> - 匹配包含 ANR 或 crash</p>
+                  <p>• <code className="bg-muted px-1 rounded">ActivityManager.*ANR</code> - ActivityManager 后跟 ANR</p>
+                  <p>• <code className="bg-muted px-1 rounded">\b\d{4}\b</code> - 匹配4位数字</p>
+                </div>
               </CardContent>
             </Card>
 

@@ -6,6 +6,7 @@ export interface RuleConfig {
     tags?: string[];      // TAG patterns (regex)
     keywords?: string[];  // Keywords in message
     levels?: string[];    // Log levels: V, D, I, W, E, F
+    customPattern?: string; // User-defined custom regex pattern
   };
   semantic?: string;      // Natural language description for AI analysis
 }
@@ -61,6 +62,38 @@ export function matchEntry(entry: LogEntry, rule: RuleConfig): MatchResult | nul
 
   const matchedTags: string[] = [];
   const matchedKeywords: string[] = [];
+
+  // Check custom pattern first (highest priority)
+  if (rule.regex.customPattern) {
+    try {
+      const customRegex = new RegExp(rule.regex.customPattern, 'i');
+      if (customRegex.test(entry.raw)) {
+        // Determine category based on tag or content
+        let category = 'CustomMatch';
+        if (entry.tag.includes('ActivityManager') || entry.message.includes('ANR')) {
+          category = 'ANR';
+        } else if (entry.tag.includes('DisplayPowerController')) {
+          category = 'DisplayPowerController';
+        } else if (entry.tag.includes('PowerManagerService')) {
+          category = 'PowerManagerService';
+        } else if (entry.tag.includes('PMS')) {
+          category = 'PMS';
+        } else if (entry.tag.includes('CPMS')) {
+          category = 'CPMS';
+        }
+
+        return {
+          entry,
+          matchedBy: 'regex',
+          matchedTags: [entry.tag],
+          matchedKeywords: [rule.regex.customPattern],
+          category,
+        };
+      }
+    } catch {
+      // Invalid regex, skip
+    }
+  }
 
   // Check tag patterns
   if (rule.regex.tags) {

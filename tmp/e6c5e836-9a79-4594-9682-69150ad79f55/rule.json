@@ -1,0 +1,1 @@
+{"name":"ANR问题","regex":{"tags":["ActivityManager"],"keywords":["ANR"],"levels":["E","W"]},"semantic":"查找ANR相关错误"}
