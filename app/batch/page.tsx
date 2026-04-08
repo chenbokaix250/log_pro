@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, Suspense } from 'react';
+import { useState, useCallback, useEffect, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ function BatchContent() {
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState({ total: 0, completed: 0 });
   const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (sessionId) {
@@ -89,6 +90,10 @@ function BatchContent() {
       const selectedFiles = Array.from(e.target.files);
       setNewFiles(prev => [...prev, ...selectedFiles]);
     }
+  }, []);
+
+  const triggerFileSelect = useCallback(() => {
+    fileInputRef.current?.click();
   }, []);
 
   const removeFile = useCallback((index: number) => {
@@ -253,18 +258,16 @@ function BatchContent() {
               <p className="text-sm text-muted-foreground">支持多选</p>
 
               <input
+                ref={fileInputRef}
                 type="file"
                 multiple
                 accept=".log,text/plain"
                 onChange={handleFileSelect}
                 className="hidden"
-                id="file-input"
               />
-              <label htmlFor="file-input">
-                <Button variant="outline" className="cursor-pointer mt-4">
-                  选择文件
-                </Button>
-              </label>
+              <Button variant="outline" onClick={triggerFileSelect} className="mt-4">
+                选择文件
+              </Button>
             </div>
 
             {/* New files list */}

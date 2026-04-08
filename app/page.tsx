@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +11,7 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -39,6 +40,10 @@ export default function Home() {
     if (e.target.files && e.target.files.length > 0) {
       setFile(e.target.files[0]);
     }
+  }, []);
+
+  const triggerFileSelect = useCallback(() => {
+    fileInputRef.current?.click();
   }, []);
 
   const formatFileSize = (bytes: number): string => {
@@ -125,17 +130,15 @@ export default function Home() {
                 <p className="text-sm text-muted-foreground mb-4">支持 .log 格式</p>
 
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept=".log,text/plain"
                   onChange={handleFileSelect}
                   className="hidden"
-                  id="file-input"
                 />
-                <label htmlFor="file-input">
-                  <Button variant="outline" className="cursor-pointer">
-                    选择文件
-                  </Button>
-                </label>
+                <Button variant="outline" onClick={triggerFileSelect}>
+                  选择文件
+                </Button>
               </div>
 
               {/* Selected file */}
