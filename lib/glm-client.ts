@@ -1,13 +1,13 @@
-// GLM-5 API client for Zhipu AI
+// 百炼 API client (Anthropic compatible mode)
 
-export interface GLMRequest {
+export interface BailianRequest {
   prompt: string;
   systemPrompt?: string;
   maxTokens?: number;
   temperature?: number;
 }
 
-export interface GLMResponse {
+export interface BailianResponse {
   content: string;
   usage?: {
     promptTokens: number;
@@ -16,47 +16,50 @@ export interface GLMResponse {
   };
 }
 
-const GLM_API_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
+const BAILIAN_API_URL = process.env.BAILIAN_API_URL || 'https://coding.dashscope.aliyuncs.com/apps/anthropic/v1/messages';
 
-export async function callGLM(request: GLMRequest): Promise<GLMResponse> {
-  const apiKey = process.env.GLM_API_KEY;
+export async function callBailian(request: BailianRequest): Promise<BailianResponse> {
+  const apiKey = process.env.BAILIAN_API_KEY || process.env.GLM_API_KEY;
 
   if (!apiKey) {
-    throw new Error('GLM_API_KEY environment variable is not set');
+    throw new Error('BAILIAN_API_KEY or GLM_API_KEY environment variable is not set');
   }
 
   const body = {
     model: 'glm-5',
+    max_tokens: request.maxTokens || 2048,
+    system: request.systemPrompt || '',
     messages: [
-      ...(request.systemPrompt ? [{ role: 'system', content: request.systemPrompt }] : []),
       { role: 'user', content: request.prompt },
     ],
-    max_tokens: request.maxTokens || 2048,
-    temperature: request.temperature || 0.7,
   };
 
-  const response = await fetch(GLM_API_URL, {
+  const response = await fetch(BAILIAN_API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify(body),
   });
 
   if (!response.ok) {
     const error = await response.text();
-    throw new Error(`GLM API error: ${response.status} - ${error}`);
+    throw new Error(`Bailian API error: ${response.status} - ${error}`);
   }
 
   const data = await response.json();
 
+  // GLM-5 response format: content array with type field
+  const textContent = data.content?.find((c: { type: string; text?: string }) => c.type === 'text')?.text || '';
+
   return {
-    content: data.choices[0]?.message?.content || '',
+    content: textContent,
     usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      totalTokens: data.usage?.total_tokens || 0,
+      promptTokens: data.usage?.input_tokens || 0,
+      completionTokens: data.usage?.output_tokens || 0,
+      totalTokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
     },
   };
 }
@@ -98,7 +101,7 @@ ${sampleLogs}
 
 请生成匹配规则JSON。`;
 
-  const response = await callGLM({
+  const response = await callBailian({
     prompt,
     systemPrompt,
     maxTokens: 1024,
