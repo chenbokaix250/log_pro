@@ -28,25 +28,36 @@ interface UploadedFile {
   valid: boolean;
 }
 
+interface MatchResult {
+  entry: {
+    timestamp: string;
+    tag: string;
+    level: string;
+    message: string;
+    raw: string;
+  };
+  category: string;
+}
+
 function AnalyzeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('sessionId') || '';
 
-  const [files, setFiles] = useState<UploadedFile[]>([]);
+  const [file, setFile] = useState<UploadedFile | null>(null);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [rule, setRule] = useState<RuleConfig | null>(null);
-  const [processing, setProcessing] = useState(false);
-  const [processProgress, setProcessProgress] = useState({ total: 0, completed: 0 });
+  const [previewMatches, setPreviewMatches] = useState<MatchResult[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     if (sessionId) {
       fetch(`/api/upload?sessionId=${sessionId}`)
         .then(res => res.json())
         .then(data => {
-          if (data.success) {
-            setFiles(data.files);
+          if (data.success && data.files.length > 0) {
+            setFile(data.files[0]);
           }
         })
         .catch(console.error);
@@ -67,7 +78,7 @@ function AnalyzeContent() {
         body: JSON.stringify({
           sessionId,
           description,
-          firstFileId: files[0]?.id,
+          firstFileId: file?.id,
         }),
       });
 
@@ -82,34 +93,36 @@ function AnalyzeContent() {
     } finally {
       setLoading(false);
     }
-  }, [sessionId, description, files]);
+  }, [sessionId, description, file]);
 
-  const processAllLogs = useCallback(async () => {
+  const testRule = useCallback(async () => {
     if (!rule) return;
 
-    setProcessing(true);
-    setProcessProgress({ total: files.length, completed: 0 });
-
+    setPreviewLoading(true);
     try {
-      const response = await fetch('/api/process', {
+      const response = await fetch('/api/test-rule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, concurrency: 5 }),
+        body: JSON.stringify({ sessionId, rule }),
       });
 
       const data = await response.json();
       if (data.success) {
-        setProcessProgress({ total: data.totalProcessed, completed: data.successful });
-        router.push(`/report?sessionId=${sessionId}`);
-      } else {
-        alert('处理失败: ' + data.error);
+        setPreviewMatches(data.matches || []);
       }
     } catch (error) {
-      alert('处理失败');
+      console.error('Test rule error:', error);
     } finally {
-      setProcessing(false);
+      setPreviewLoading(false);
     }
-  }, [sessionId, rule, files, router]);
+  }, [sessionId, rule]);
+
+  // Auto-test rule when it changes
+  useEffect(() => {
+    if (rule) {
+      testRule();
+    }
+  }, [rule]);
 
   const adjustRule = useCallback((field: string, value: string) => {
     if (!rule) return;
@@ -151,132 +164,216 @@ function AnalyzeContent() {
     });
   }, [rule]);
 
+  const confirmAndBatch = useCallback(() => {
+    // Save rule and go to batch upload page
+    router.push(`/batch?sessionId=${sessionId}`);
+  }, [sessionId, router]);
+
+  const goBack = useCallback(() => {
+    router.push('/');
+  }, [router]);
+
   return (
     <div className="min-h-screen bg-muted/30">
-      <div className="max-w-4xl mx-auto py-12 px-4">
-        <h1 className="text-3xl font-bold tracking-tight mb-2">规则配置与审核</h1>
-        <p className="text-muted-foreground mb-8">Session: <code className="text-xs bg-muted px-2 py-1 rounded">{sessionId}</code></p>
+      <div className="max-w-5xl mx-auto py-8 px-4">
+        {/* Workflow Steps */}
+        <div className="flex items-center justify-center gap-2 mb-8">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center text-sm font-medium">✓</div>
+            <span className="text-sm font-medium">上传单份日志</span>
+          </div>
+          <div className="w-8 h-px bg-border" />
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-medium">2</div>
+            <span className="text-sm font-medium">生成并验证规则</span>
+          </div>
+          <div className="w-8 h-px bg-border" />
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-sm font-medium">3</div>
+            <span className="text-sm text-muted-foreground">批量处理日志</span>
+          </div>
+        </div>
 
-        {/* Files summary */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">已上传 {files.length} 个日志文件</CardTitle>
-            <CardDescription>
-              第一份文件将用于规则测试: {files[0]?.originalName || '未选择'}
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Left: Rule Generation */}
+          <div className="space-y-6">
+            {/* File Info */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">已上传日志</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {file && (
+                  <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
+                    <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <div>
+                      <p className="font-medium">{file.originalName}</p>
+                      <p className="text-sm text-muted-foreground">车辆ID: {file.vehicleId}</p>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
-        {/* Rule generation */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">描述你的筛查需求</CardTitle>
-            <CardDescription>用自然语言描述，例如: "找出所有ANR和亮灭屏相关的错误日志"</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[100px] mb-4"
-              placeholder="查找 ANR、亮灭屏、PMS、CPMS 相关的错误和警告日志..."
-            />
-            <Button onClick={generateRule} disabled={loading || !description.trim()}>
-              {loading ? '生成中...' : '生成筛查规则'}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Generated rule review */}
-        {rule && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Badge variant="secondary" className="bg-green-500/10 text-green-600 border-green-200">
-                  规则已生成
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div>
-                <label className="text-sm font-medium mb-2 block">规则名称</label>
-                <Input
-                  value={rule.name}
-                  onChange={(e) => adjustRule('name', e.target.value)}
+            {/* Rule Generation */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">描述筛查需求</CardTitle>
+                <CardDescription>用自然语言描述你想查找的问题类型</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="min-h-[100px] mb-4"
+                  placeholder="例如：查找所有ANR、亮灭屏、PMS、CPMS相关的错误和警告日志..."
                 />
-              </div>
+                <Button onClick={generateRule} disabled={loading || !description.trim()} className="w-full">
+                  {loading ? '生成中...' : '生成筛查规则'}
+                </Button>
+              </CardContent>
+            </Card>
 
-              <div>
-                <label className="text-sm font-medium mb-2 block">关注的 TAG</label>
-                <div className="flex flex-wrap gap-2">
-                  {rule.regex.tags?.map((tag, i) => (
-                    <Badge key={i} variant="outline" className="text-primary border-primary/30">{tag}</Badge>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-sm font-medium mb-2 block">关键字</label>
-                <div className="flex flex-wrap gap-2 items-center">
-                  {rule.regex.keywords?.map((keyword, i) => (
-                    <Badge key={i} variant="secondary" className="gap-1 pr-1">
-                      {keyword}
-                      <button
-                        onClick={() => removeKeyword(i)}
-                        className="ml-1 hover:bg-background rounded-full w-4 h-4 flex items-center justify-center text-xs"
-                      >
-                        ×
-                      </button>
+            {/* Rule Editor */}
+            {rule && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Badge variant="secondary" className="bg-green-500/10 text-green-600 border-green-200">
+                      规则已生成
                     </Badge>
-                  ))}
-                  <Button variant="outline" size="sm" onClick={addKeyword}>
-                    + 添加
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">规则名称</label>
+                    <Input
+                      value={rule.name}
+                      onChange={(e) => adjustRule('name', e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">关注的 TAG</label>
+                    <div className="flex flex-wrap gap-2">
+                      {rule.regex.tags?.map((tag, i) => (
+                        <Badge key={i} variant="outline" className="text-primary border-primary/30">{tag}</Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">关键字</label>
+                    <div className="flex flex-wrap gap-2 items-center">
+                      {rule.regex.keywords?.map((keyword, i) => (
+                        <Badge key={i} variant="secondary" className="gap-1 pr-1">
+                          {keyword}
+                          <button
+                            onClick={() => removeKeyword(i)}
+                            className="ml-1 hover:bg-background rounded-full w-4 h-4 flex items-center justify-center text-xs"
+                          >
+                            ×
+                          </button>
+                        </Badge>
+                      ))}
+                      <Button variant="outline" size="sm" onClick={addKeyword}>
+                        + 添加
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">日志级别</label>
+                    <div className="flex flex-wrap gap-2">
+                      {rule.regex.levels?.map((level, i) => (
+                        <Badge
+                          key={i}
+                          variant="outline"
+                          className={cn(
+                            level === 'E' ? 'text-red-600 border-red-200' :
+                            level === 'W' ? 'text-yellow-600 border-yellow-200' :
+                            'border-border'
+                          )}
+                        >
+                          {level}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Button onClick={testRule} variant="outline" className="w-full">
+                    重新测试规则
                   </Button>
-                </div>
-              </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
 
-              <div>
-                <label className="text-sm font-medium mb-2 block">日志级别</label>
-                <div className="flex flex-wrap gap-2">
-                  {rule.regex.levels?.map((level, i) => (
-                    <Badge
-                      key={i}
-                      variant="outline"
-                      className={cn(
-                        level === 'E' ? 'text-red-600 border-red-200' :
-                        level === 'W' ? 'text-yellow-600 border-yellow-200' :
-                        'border-border'
+          {/* Right: Preview */}
+          <div className="space-y-6">
+            <Card className="h-full">
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center justify-between">
+                  <span>匹配结果预览</span>
+                  {previewMatches.length > 0 && (
+                    <Badge variant="secondary">{previewMatches.length} 条匹配</Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>在已上传日志上测试规则效果</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {previewLoading ? (
+                  <div className="text-center py-12 text-muted-foreground">测试中...</div>
+                ) : previewMatches.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="max-h-[400px] overflow-y-auto space-y-2 bg-muted rounded-lg p-3">
+                      {previewMatches.slice(0, 50).map((match, i) => (
+                        <div key={i} className="text-xs font-mono p-2 bg-background rounded border">
+                          <span className="text-muted-foreground">{match.entry.timestamp}</span>
+                          <span className={cn(
+                            "ml-2",
+                            match.entry.level === 'E' ? 'text-red-500' :
+                            match.entry.level === 'W' ? 'text-yellow-500' :
+                            'text-foreground'
+                          )}>
+                            {match.entry.level}
+                          </span>
+                          <span className="ml-2 text-primary">{match.entry.tag}:</span>
+                          <span className="ml-1">{match.entry.message.slice(0, 100)}</span>
+                        </div>
+                      ))}
+                      {previewMatches.length > 50 && (
+                        <div className="text-center text-xs text-muted-foreground py-2">
+                          还有 {previewMatches.length - 50} 条...
+                        </div>
                       )}
-                    >
-                      {level}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
+                    </div>
 
-              <div>
-                <label className="text-sm font-medium mb-2 block">语义描述</label>
-                <p className="text-sm text-muted-foreground bg-muted p-3 rounded-lg">{rule.semantic}</p>
-              </div>
-
-              <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                <p className="text-sm">
-                  <strong>规则解释:</strong> 将匹配 TAG 包含 {rule.regex.tags?.join(' 或 ')} 的日志，
-                  或消息中包含 {rule.regex.keywords?.join(' 或 ')} 的日志，
-                  限定级别为 {rule.regex.levels?.join('、')}。
-                </p>
-              </div>
-
-              <Button
-                onClick={processAllLogs}
-                disabled={processing}
-                className="w-full"
-                size="lg"
-              >
-                {processing ? `处理中... (${processProgress.completed}/${processProgress.total})` : '确认规则，开始处理全部日志'}
-              </Button>
-            </CardContent>
-          </Card>
-        )}
+                    <div className="flex gap-3">
+                      <Button variant="outline" onClick={goBack} className="flex-1">
+                        重新上传日志
+                      </Button>
+                      <Button onClick={confirmAndBatch} className="flex-1">
+                        确认规则，批量处理
+                      </Button>
+                    </div>
+                  </div>
+                ) : rule ? (
+                  <div className="text-center py-12">
+                    <p className="text-muted-foreground mb-2">未找到匹配的日志</p>
+                    <p className="text-sm text-muted-foreground">请调整规则后重新测试</p>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-muted-foreground">
+                    生成规则后将在此显示匹配结果
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </div>
     </div>
   );

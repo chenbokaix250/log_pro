@@ -1,1 +1,1 @@
-{"name":"亮灭屏错误日志筛查","regex":{"tags":["DisplayPowerController","PowerManagerService"],"keywords":[],"levels":["E"]},"semantic":"筛查与屏幕显示控制及电源管理核心服务的错误日志。DisplayPowerController负责屏幕亮度及开关控制，PowerManagerService负责电源状态管理。捕获这两个TAG下的Error级别日志，通常意味着亮灭屏流程中出现严重故障，如亮屏超时、电源服务崩溃或WakeLock锁异常等。"}
+{"name":"高CPU使用率检测","regex":{"tags":["ActivityManager"],"keywords":["CPU usage"],"levels":["E"]},"semantic":"提取日志中的CPU使用率数值，筛选并统计使用率超过50%的时刻"}

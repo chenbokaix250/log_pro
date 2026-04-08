@@ -71,17 +71,33 @@ function ReportContent() {
     URL.revokeObjectURL(url);
   }, [report, sessionId]);
 
+  const startNew = useCallback(() => {
+    window.location.href = '/';
+  }, []);
+
   const completed = results.filter(r => r.status === 'completed').length;
   const errors = results.filter(r => r.status === 'error').length;
+  const totalMatched = results.reduce((sum, r) => sum + r.matchedLines, 0);
 
   return (
     <div className="min-h-screen bg-muted/30">
-      <div className="max-w-4xl mx-auto py-12 px-4">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold tracking-tight">分析报告</h1>
-          <Button onClick={downloadReport}>
-            下载 Markdown
-          </Button>
+      <div className="max-w-4xl mx-auto py-8 px-4">
+        {/* Workflow Steps */}
+        <div className="flex items-center justify-center gap-2 mb-8">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center text-sm font-medium">✓</div>
+            <span className="text-sm font-medium">上传单份日志</span>
+          </div>
+          <div className="w-8 h-px bg-border" />
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center text-sm font-medium">✓</div>
+            <span className="text-sm font-medium">生成并验证规则</span>
+          </div>
+          <div className="w-8 h-px bg-border" />
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-green-500 text-white flex items-center justify-center text-sm font-medium">✓</div>
+            <span className="text-sm font-medium">批量处理日志</span>
+          </div>
         </div>
 
         {loading ? (
@@ -93,7 +109,7 @@ function ReportContent() {
         ) : (
           <>
             {/* Summary */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-4 gap-4 mb-6">
               <Card>
                 <CardContent className="pt-6">
                   <div className="text-center">
@@ -115,6 +131,14 @@ function ReportContent() {
                   <div className="text-center">
                     <p className="text-3xl font-bold text-red-600">{errors}</p>
                     <p className="text-sm text-muted-foreground">处理错误</p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-6">
+                  <div className="text-center">
+                    <p className="text-3xl font-bold text-blue-600">{totalMatched}</p>
+                    <p className="text-sm text-muted-foreground">总匹配数</p>
                   </div>
                 </CardContent>
               </Card>
@@ -160,16 +184,26 @@ function ReportContent() {
             </Card>
 
             {/* Markdown preview */}
-            <Card>
+            <Card className="mb-6">
               <CardHeader>
                 <CardTitle className="text-lg">Markdown 报告预览</CardTitle>
               </CardHeader>
               <CardContent>
-                <pre className="bg-muted p-4 rounded-lg text-sm overflow-x-auto whitespace-pre-wrap font-mono">
+                <pre className="bg-muted p-4 rounded-lg text-sm overflow-x-auto whitespace-pre-wrap font-mono max-h-[400px]">
                   {report}
                 </pre>
               </CardContent>
             </Card>
+
+            {/* Actions */}
+            <div className="flex gap-4">
+              <Button variant="outline" onClick={startNew} className="flex-1">
+                开始新的分析
+              </Button>
+              <Button onClick={downloadReport} className="flex-1">
+                下载 Markdown 报告
+              </Button>
+            </div>
           </>
         )}
       </div>
