@@ -14,8 +14,9 @@ interface RuleConfig {
     tags?: string[];
     keywords?: string[];
     levels?: string[];
+    customPattern?: string;
   };
-  semantic: string;
+  semantic?: string;
 }
 
 interface UploadedFile {
@@ -192,25 +193,34 @@ function BatchContent() {
                   <span className="text-sm text-muted-foreground">规则名称:</span>
                   <span className="ml-2 font-medium">{rule.name}</span>
                 </div>
-                <div>
-                  <span className="text-sm text-muted-foreground">TAG:</span>
-                  <div className="inline-flex gap-1 ml-2">
-                    {rule.regex.tags?.map((tag, i) => (
-                      <Badge key={i} variant="outline" className="text-xs">{tag}</Badge>
-                    ))}
+                {rule.regex.customPattern ? (
+                  <div>
+                    <span className="text-sm text-muted-foreground">正则表达式:</span>
+                    <code className="ml-2 px-2 py-1 bg-muted rounded text-xs">{rule.regex.customPattern}</code>
                   </div>
-                </div>
-                <div>
-                  <span className="text-sm text-muted-foreground">关键字:</span>
-                  <div className="inline-flex gap-1 ml-2">
-                    {rule.regex.keywords?.slice(0, 5).map((kw, i) => (
-                      <Badge key={i} variant="secondary" className="text-xs">{kw}</Badge>
-                    ))}
-                    {(rule.regex.keywords?.length || 0) > 5 && (
-                      <Badge variant="secondary" className="text-xs">+{(rule.regex.keywords?.length || 0) - 5}</Badge>
-                    )}
-                  </div>
-                </div>
+                ) : (
+                  <>
+                    <div>
+                      <span className="text-sm text-muted-foreground">TAG:</span>
+                      <div className="inline-flex gap-1 ml-2">
+                        {rule.regex.tags?.map((tag, i) => (
+                          <Badge key={i} variant="outline" className="text-xs">{tag}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-sm text-muted-foreground">关键字:</span>
+                      <div className="inline-flex gap-1 ml-2">
+                        {rule.regex.keywords?.slice(0, 5).map((kw, i) => (
+                          <Badge key={i} variant="secondary" className="text-xs">{kw}</Badge>
+                        ))}
+                        {(rule.regex.keywords?.length || 0) > 5 && (
+                          <Badge variant="secondary" className="text-xs">+{(rule.regex.keywords?.length || 0) - 5}</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </CardContent>
           </Card>

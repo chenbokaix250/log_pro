@@ -235,10 +235,22 @@ function AnalyzeContent() {
       .finally(() => setPreviewLoading(false));
   }, [customRegex, regexError, rule, sessionId]);
 
-  const confirmAndBatch = useCallback(() => {
-    // Save rule and go to batch upload page
+  const confirmAndBatch = useCallback(async () => {
+    // Save rule first
+    if (rule) {
+      try {
+        await fetch('/api/rule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, rule }),
+        });
+      } catch (error) {
+        console.error('Failed to save rule:', error);
+      }
+    }
+    // Go to batch upload page
     router.push(`/batch?sessionId=${sessionId}`);
-  }, [sessionId, router]);
+  }, [sessionId, rule, router]);
 
   const goBack = useCallback(() => {
     router.push('/');
