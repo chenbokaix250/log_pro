@@ -1,0 +1,1 @@
+{"name":"ANR日志筛查","regex":{"tags":["ActivityManager"],"keywords":["ANR"],"levels":["E","W"]},"semantic":"筛选出ActivityManager输出的包含ANR关键字的日志，通常用于定位应用无响应（Application Not Responding）问题，涉及Error和Warning级别。"}
