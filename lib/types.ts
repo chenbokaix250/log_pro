@@ -22,3 +22,12 @@ export interface SkillConfig {
   presetSkills: AnalysisSkill[];
   customSkills: AnalysisSkill[];
 }
+
+export interface StoredSkill extends AnalysisSkill {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SkillsStorage {
+  skills: StoredSkill[];
+}
