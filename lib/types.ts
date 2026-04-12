@@ -1,5 +1,4 @@
 // lib/types.ts
-import { LogEntry } from './log-parser';
 
 export interface AnalysisSkill {
   id: string;
