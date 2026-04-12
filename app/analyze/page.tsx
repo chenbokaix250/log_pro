@@ -8,6 +8,15 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { PRESET_SKILLS, isSkillRecommended } from '@/lib/preset-skills';
+import { AnalysisSkill } from '@/lib/types';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 
 interface RuleConfig {
   name: string;
@@ -53,6 +62,10 @@ function AnalyzeContent() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [customRegex, setCustomRegex] = useState('');
   const [regexError, setRegexError] = useState('');
+  const [analysisSkills, setAnalysisSkills] = useState<AnalysisSkill[]>([]);
+  const [customSkills, setCustomSkills] = useState<AnalysisSkill[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState<AnalysisSkill | null>(null);
 
   useEffect(() => {
     if (sessionId) {
@@ -66,6 +79,10 @@ function AnalyzeContent() {
         .catch(console.error);
     }
   }, [sessionId]);
+
+  useEffect(() => {
+    setAnalysisSkills(PRESET_SKILLS.map(s => ({ ...s, enabled: false })));
+  }, []);
 
   const generateRule = useCallback(async () => {
     if (!description.trim()) {
@@ -235,26 +252,155 @@ function AnalyzeContent() {
       .finally(() => setPreviewLoading(false));
   }, [customRegex, regexError, rule, sessionId]);
 
+  const toggleSkill = useCallback((skillId: string) => {
+    setAnalysisSkills(prev =>
+      prev.map(s => s.id === skillId ? { ...s, enabled: !s.enabled } : s)
+    );
+  }, []);
+
+  const toggleCustomSkill = useCallback((skillId: string) => {
+    setCustomSkills(prev =>
+      prev.map(s => s.id === skillId ? { ...s, enabled: !s.enabled } : s)
+    );
+  }, []);
+
+  const saveCustomSkill = useCallback((skill: AnalysisSkill) => {
+    if (editingSkill) {
+      setCustomSkills(prev => prev.map(s => s.id === skill.id ? skill : s));
+    } else {
+      setCustomSkills(prev => [...prev, { ...skill, id: `custom-${Date.now()}` }]);
+    }
+    setDialogOpen(false);
+    setEditingSkill(null);
+  }, [editingSkill]);
+
+  const deleteCustomSkill = useCallback((skillId: string) => {
+    setCustomSkills(prev => prev.filter(s => s.id !== skillId));
+  }, []);
+
+  const openEditDialog = useCallback((skill: AnalysisSkill) => {
+    setEditingSkill(skill);
+    setDialogOpen(true);
+  }, []);
+
   const confirmAndBatch = useCallback(async () => {
-    // Save rule first
     if (rule) {
+      const allSkills = [...analysisSkills, ...customSkills];
       try {
         await fetch('/api/rule', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId, rule }),
+          body: JSON.stringify({
+            sessionId,
+            rule: { ...rule, analysisSkills: allSkills }
+          }),
         });
       } catch (error) {
         console.error('Failed to save rule:', error);
       }
     }
-    // Go to batch upload page
     router.push(`/batch?sessionId=${sessionId}`);
-  }, [sessionId, rule, router]);
+  }, [sessionId, rule, router, analysisSkills, customSkills]);
 
   const goBack = useCallback(() => {
     router.push('/');
   }, [router]);
+
+  // Skill form dialog component
+  const SkillFormDialog = ({ skill, onSave, onClose }: {
+    skill: AnalysisSkill | null;
+    onSave: (skill: AnalysisSkill) => void;
+    onClose: () => void;
+  }) => {
+    const [name, setName] = useState(skill?.name || '');
+    const [keywords, setKeywords] = useState(skill?.keywords?.join(', ') || '');
+    const [regex, setRegex] = useState(skill?.regex || '');
+    const [promptTemplate, setPromptTemplate] = useState(skill?.promptTemplate || '');
+    const [outputFormat, setOutputFormat] = useState<'summary' | 'detail'>(skill?.outputFormat || 'detail');
+
+    const handleSave = () => {
+      if (!name.trim() || !promptTemplate.trim()) {
+        alert('请填写技能名称和提示词模板');
+        return;
+      }
+      onSave({
+        id: skill?.id || '',
+        name: name.trim(),
+        type: 'custom',
+        keywords: keywords ? keywords.split(',').map(k => k.trim()).filter(Boolean) : undefined,
+        regex: regex.trim() || undefined,
+        promptTemplate: promptTemplate.trim(),
+        outputFormat,
+        enabled: skill?.enabled ?? false,
+      });
+    };
+
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>{skill ? '编辑自定义技能' : '新建自定义技能'}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div>
+            <label className="text-sm font-medium mb-2 block">技能名称 *</label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="例如：性能分析"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">关键字（逗号分隔）</label>
+            <Input
+              value={keywords}
+              onChange={(e) => setKeywords(e.target.value)}
+              placeholder="例如：performance, CPU, memory"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">正则表达式</label>
+            <Input
+              value={regex}
+              onChange={(e) => setRegex(e.target.value)}
+              placeholder="可选：用于筛选日志的正则"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">提示词模板 *</label>
+            <Textarea
+              value={promptTemplate}
+              onChange={(e) => setPromptTemplate(e.target.value)}
+              className="min-h-[120px]"
+              placeholder="输入分析指令..."
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">输出格式</label>
+            <div className="flex gap-2">
+              <Button
+                variant={outputFormat === 'summary' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setOutputFormat('summary')}
+              >
+                摘要
+              </Button>
+              <Button
+                variant={outputFormat === 'detail' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setOutputFormat('detail')}
+              >
+                详细
+              </Button>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button onClick={handleSave}>保存</Button>
+        </DialogFooter>
+      </>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -432,6 +578,147 @@ function AnalyzeContent() {
                 </CardContent>
               </Card>
             )}
+
+            {/* Skill Selection */}
+            {rule && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    分析技能选择
+                  </CardTitle>
+                  <CardDescription>选择要应用的分析技能，对匹配日志进行深度分析</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* Preset Skills */}
+                  <div>
+                    <label className="text-sm font-medium mb-2 block">预设技能</label>
+                    <div className="space-y-2">
+                      {analysisSkills.map((skill) => {
+                        const isRecommended = rule && isSkillRecommended(
+                          rule.regex.keywords || [],
+                          skill.keywords || []
+                        );
+                        return (
+                          <div
+                            key={skill.id}
+                            className={cn(
+                              "flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors",
+                              skill.enabled
+                                ? "bg-primary/5 border-primary"
+                                : "bg-muted/50 hover:bg-muted"
+                            )}
+                            onClick={() => toggleSkill(skill.id)}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className={cn(
+                                "w-4 h-4 rounded border flex items-center justify-center",
+                                skill.enabled
+                                  ? "bg-primary border-primary text-primary-foreground"
+                                  : "border-input"
+                              )}>
+                                {skill.enabled && (
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                  </svg>
+                                )}
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium">{skill.name}</span>
+                                  {isRecommended && (
+                                    <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800 border-yellow-300">
+                                      推荐
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  {skill.outputFormat === 'summary' ? '摘要输出' : '详细输出'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Custom Skills */}
+                  {customSkills.length > 0 && (
+                    <div>
+                      <label className="text-sm font-medium mb-2 block">自定义技能</label>
+                      <div className="space-y-2">
+                        {customSkills.map((skill) => (
+                          <div
+                            key={skill.id}
+                            className={cn(
+                              "flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors",
+                              skill.enabled
+                                ? "bg-primary/5 border-primary"
+                                : "bg-muted/50 hover:bg-muted"
+                            )}
+                            onClick={() => toggleCustomSkill(skill.id)}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className={cn(
+                                "w-4 h-4 rounded border flex items-center justify-center",
+                                skill.enabled
+                                  ? "bg-primary border-primary text-primary-foreground"
+                                  : "border-input"
+                              )}>
+                                {skill.enabled && (
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                  </svg>
+                                )}
+                              </div>
+                              <div>
+                                <span className="font-medium">{skill.name}</span>
+                                <p className="text-xs text-muted-foreground">
+                                  {skill.outputFormat === 'summary' ? '摘要输出' : '详细输出'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditDialog(skill);
+                                }}
+                              >
+                                编辑
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  deleteCustomSkill(skill.id);
+                                }}
+                              >
+                                删除
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      setEditingSkill(null);
+                      setDialogOpen(true);
+                    }}
+                  >
+                    + 新建自定义技能
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Right: Preview */}
@@ -497,6 +784,20 @@ function AnalyzeContent() {
             </Card>
           </div>
         </div>
+
+        {/* Custom Skill Dialog */}
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent className="sm:max-w-lg">
+            <SkillFormDialog
+              skill={editingSkill}
+              onSave={saveCustomSkill}
+              onClose={() => {
+                setDialogOpen(false);
+                setEditingSkill(null);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
