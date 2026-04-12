@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     const newSkill: StoredSkill = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       type: 'custom',
       name: body.name,
       keywords: body.keywords || [],
