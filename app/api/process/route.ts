@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { processLogFile } from '@/lib/rule-engine';
 import { RuleConfig } from '@/lib/rule-engine';
+import { runAnalysis } from '@/lib/analysis-engine';
 
 const TMP_DIR = path.join(process.cwd(), 'tmp');
 const CONCURRENCY_LIMIT = 5;
@@ -21,20 +22,31 @@ export async function POST(request: NextRequest) {
     const metadata = JSON.parse(await fs.readFile(path.join(TMP_DIR, sessionId, 'metadata.json'), 'utf-8'));
     const rule: RuleConfig = JSON.parse(await fs.readFile(path.join(TMP_DIR, sessionId, 'rule.json'), 'utf-8'));
 
+    // Extract enabled analysis skills
+    const analysisSkills = rule.analysisSkills?.filter(s => s.enabled) || [];
+
     const files = metadata.files;
     const limit = pLimit(concurrency);
 
     // Process files in parallel with concurrency limit
     const processPromises = files.map((file: { id: string; filename: string; vehicleId: string }) =>
-      limit(() =>
-        processLogFile(
+      limit(async () => {
+        const result = await processLogFile(
           path.join(TMP_DIR, sessionId, 'logs', file.filename),
           rule,
           file.id,
           file.filename,
           file.vehicleId
-        )
-      )
+        );
+
+        // Execute analysis if there are enabled skills and matches found
+        if (analysisSkills.length > 0 && result.matches.length > 0) {
+          const logs = result.matches.map(m => m.entry);
+          result.analysisResults = await runAnalysis(logs, analysisSkills);
+        }
+
+        return result;
+      })
     );
 
     const results = await Promise.all(processPromises);
