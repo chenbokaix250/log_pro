@@ -49,6 +49,102 @@ interface MatchResult {
   category: string;
 }
 
+// Skill form dialog component - defined outside to prevent unnecessary re-renders
+function SkillFormDialog({ skill, onSave, onClose }: {
+  skill: AnalysisSkill | null;
+  onSave: (skill: AnalysisSkill) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(skill?.name || '');
+  const [keywords, setKeywords] = useState(skill?.keywords?.join(', ') || '');
+  const [regex, setRegex] = useState(skill?.regex || '');
+  const [promptTemplate, setPromptTemplate] = useState(skill?.promptTemplate || '');
+  const [outputFormat, setOutputFormat] = useState<'summary' | 'detail'>(skill?.outputFormat || 'detail');
+
+  const handleSave = () => {
+    if (!name.trim() || !promptTemplate.trim()) {
+      alert('请填写技能名称和提示词模板');
+      return;
+    }
+    onSave({
+      id: skill?.id || '',
+      name: name.trim(),
+      type: 'custom',
+      keywords: keywords ? keywords.split(',').map(k => k.trim()).filter(Boolean) : undefined,
+      regex: regex.trim() || undefined,
+      promptTemplate: promptTemplate.trim(),
+      outputFormat,
+      enabled: skill?.enabled ?? false,
+    });
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{skill ? '编辑自定义技能' : '新建自定义技能'}</DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4 py-4">
+        <div>
+          <label className="text-sm font-medium mb-2 block">技能名称 *</label>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="例如：性能分析"
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">关键字（逗号分隔）</label>
+          <Input
+            value={keywords}
+            onChange={(e) => setKeywords(e.target.value)}
+            placeholder="例如：performance, CPU, memory"
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">正则表达式</label>
+          <Input
+            value={regex}
+            onChange={(e) => setRegex(e.target.value)}
+            placeholder="可选：用于筛选日志的正则"
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">提示词模板 *</label>
+          <Textarea
+            value={promptTemplate}
+            onChange={(e) => setPromptTemplate(e.target.value)}
+            className="min-h-[120px]"
+            placeholder="输入分析指令..."
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium mb-2 block">输出格式</label>
+          <div className="flex gap-2">
+            <Button
+              variant={outputFormat === 'summary' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setOutputFormat('summary')}
+            >
+              摘要
+            </Button>
+            <Button
+              variant={outputFormat === 'detail' ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setOutputFormat('detail')}
+            >
+              详细
+            </Button>
+          </div>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>取消</Button>
+        <Button onClick={handleSave}>保存</Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 function AnalyzeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -142,19 +238,17 @@ function AnalyzeContent() {
     if (rule) {
       testRule();
     }
-  }, [rule]);
+  }, [rule, testRule]);
 
   const adjustRule = useCallback((field: string, value: string) => {
-    if (!rule) return;
     setRule(prev => {
       if (!prev) return null;
       if (field === 'name') return { ...prev, name: value };
       return prev;
     });
-  }, [rule]);
+  }, []);
 
   const addKeyword = useCallback(() => {
-    if (!rule) return;
     const newKeyword = prompt('输入新关键字');
     if (newKeyword) {
       setRule(prev => {
@@ -168,10 +262,9 @@ function AnalyzeContent() {
         };
       });
     }
-  }, [rule]);
+  }, []);
 
   const removeKeyword = useCallback((index: number) => {
-    if (!rule) return;
     setRule(prev => {
       if (!prev) return null;
       return {
@@ -182,7 +275,7 @@ function AnalyzeContent() {
         },
       };
     });
-  }, [rule]);
+  }, []);
 
   const updateCustomRegex = useCallback((pattern: string) => {
     setCustomRegex(pattern);
@@ -199,19 +292,17 @@ function AnalyzeContent() {
     }
 
     // Update rule with custom pattern
-    if (rule) {
-      setRule(prev => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          regex: {
-            ...prev.regex,
-            customPattern: pattern.trim() || undefined,
-          },
-        };
-      });
-    }
-  }, [rule]);
+    setRule(prev => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        regex: {
+          ...prev.regex,
+          customPattern: pattern.trim() || undefined,
+        },
+      };
+    });
+  }, []);
 
   const applyCustomRegex = useCallback(() => {
     if (!customRegex.trim() || regexError) return;
@@ -305,102 +396,6 @@ function AnalyzeContent() {
   const goBack = useCallback(() => {
     router.push('/');
   }, [router]);
-
-  // Skill form dialog component
-  const SkillFormDialog = ({ skill, onSave, onClose }: {
-    skill: AnalysisSkill | null;
-    onSave: (skill: AnalysisSkill) => void;
-    onClose: () => void;
-  }) => {
-    const [name, setName] = useState(skill?.name || '');
-    const [keywords, setKeywords] = useState(skill?.keywords?.join(', ') || '');
-    const [regex, setRegex] = useState(skill?.regex || '');
-    const [promptTemplate, setPromptTemplate] = useState(skill?.promptTemplate || '');
-    const [outputFormat, setOutputFormat] = useState<'summary' | 'detail'>(skill?.outputFormat || 'detail');
-
-    const handleSave = () => {
-      if (!name.trim() || !promptTemplate.trim()) {
-        alert('请填写技能名称和提示词模板');
-        return;
-      }
-      onSave({
-        id: skill?.id || '',
-        name: name.trim(),
-        type: 'custom',
-        keywords: keywords ? keywords.split(',').map(k => k.trim()).filter(Boolean) : undefined,
-        regex: regex.trim() || undefined,
-        promptTemplate: promptTemplate.trim(),
-        outputFormat,
-        enabled: skill?.enabled ?? false,
-      });
-    };
-
-    return (
-      <>
-        <DialogHeader>
-          <DialogTitle>{skill ? '编辑自定义技能' : '新建自定义技能'}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 py-4">
-          <div>
-            <label className="text-sm font-medium mb-2 block">技能名称 *</label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="例如：性能分析"
-            />
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">关键字（逗号分隔）</label>
-            <Input
-              value={keywords}
-              onChange={(e) => setKeywords(e.target.value)}
-              placeholder="例如：performance, CPU, memory"
-            />
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">正则表达式</label>
-            <Input
-              value={regex}
-              onChange={(e) => setRegex(e.target.value)}
-              placeholder="可选：用于筛选日志的正则"
-            />
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">提示词模板 *</label>
-            <Textarea
-              value={promptTemplate}
-              onChange={(e) => setPromptTemplate(e.target.value)}
-              className="min-h-[120px]"
-              placeholder="输入分析指令..."
-            />
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">输出格式</label>
-            <div className="flex gap-2">
-              <Button
-                variant={outputFormat === 'summary' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setOutputFormat('summary')}
-              >
-                摘要
-              </Button>
-              <Button
-                variant={outputFormat === 'detail' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setOutputFormat('detail')}
-              >
-                详细
-              </Button>
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>取消</Button>
-          <Button onClick={handleSave}>保存</Button>
-        </DialogFooter>
-      </>
-    );
-  };
 
   return (
     <div className="min-h-screen bg-muted/30">
