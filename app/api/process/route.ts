@@ -6,13 +6,17 @@ import { processLogFile } from '@/lib/rule-engine';
 import { RuleConfig } from '@/lib/rule-engine';
 import { runAnalysis } from '@/lib/analysis-engine';
 
+// Increase API route timeout for batch processing with AI analysis
+export const maxDuration = 300; // 5 minutes
+
 const TMP_DIR = path.join(process.cwd(), 'tmp');
-const CONCURRENCY_LIMIT = 5;
+const FILE_CONCURRENCY_LIMIT = 2;  // Reduced for API timeout safety
+const SKILL_CONCURRENCY_LIMIT = 1; // Process skills sequentially to avoid timeout
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { sessionId, concurrency = CONCURRENCY_LIMIT } = body;
+    const { sessionId, concurrency = FILE_CONCURRENCY_LIMIT } = body;
 
     if (!sessionId) {
       return NextResponse.json({ success: false, error: 'sessionId required' }, { status: 400 });
