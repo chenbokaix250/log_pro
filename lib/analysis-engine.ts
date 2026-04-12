@@ -3,17 +3,23 @@ import { LogEntry } from './log-parser';
 import { callBailian } from './glm-client';
 import { AnalysisSkill, AnalysisResult } from './types';
 
+const DETAIL_MAX_CHARS = 3000;
+const SUMMARY_MAX_CHARS = 2000;
+const DETAIL_MAX_TOKENS = 800;
+const SUMMARY_MAX_TOKENS = 400;
+
 export async function runAnalysis(
   matchedLogs: LogEntry[],
   skills: AnalysisSkill[]
 ): Promise<AnalysisResult[]> {
   const results: AnalysisResult[] = [];
 
-  for (const skill of skills.filter(s => s.enabled)) {
+  const enabledSkills = skills.filter(s => s.enabled);
+  for (const skill of enabledSkills) {
     const relevantLogs = filterLogsBySkill(matchedLogs, skill);
     if (relevantLogs.length === 0) continue;
 
-    const maxChars = skill.outputFormat === 'detail' ? 3000 : 2000;
+    const maxChars = skill.outputFormat === 'detail' ? DETAIL_MAX_CHARS : SUMMARY_MAX_CHARS;
     const logContent = relevantLogs
       .map(l => l.raw)
       .join('\n')
@@ -22,7 +28,7 @@ export async function runAnalysis(
     try {
       const analysis = await callBailian({
         prompt: skill.promptTemplate + '\n\n日志内容:\n' + logContent,
-        maxTokens: skill.outputFormat === 'detail' ? 800 : 400,
+        maxTokens: skill.outputFormat === 'detail' ? DETAIL_MAX_TOKENS : SUMMARY_MAX_TOKENS,
         temperature: 0
       });
 
@@ -63,7 +69,9 @@ function filterLogsBySkill(logs: LogEntry[], skill: AnalysisSkill): LogEntry[] {
       try {
         const regex = new RegExp(skill.regex, 'i');
         return regex.test(log.raw);
-      } catch {}
+      } catch (e) {
+        console.error(`Invalid regex pattern '${skill.regex}':`, e);
+      }
     }
 
     return false;
