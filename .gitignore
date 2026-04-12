@@ -42,3 +42,6 @@ next-env.d.ts
 
 # project specific - temporary runtime files
 /tmp/
+
+# persistent user data (custom skills)
+/data/
