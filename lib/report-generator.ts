@@ -1,4 +1,5 @@
 import { FileProcessResult } from './rule-engine';
+import { AnalysisResult } from './types';
 
 export interface ReportData {
   generatedAt: string;
@@ -83,6 +84,18 @@ export function generateMarkdownReport(data: ReportData): string {
       lines.push(`- ${category}: ${count} 条`);
     }
     lines.push('');
+
+    // 新增智能分析
+    if (result.analysisResults?.length) {
+      lines.push('**智能分析**');
+      lines.push('');
+
+      for (const analysis of result.analysisResults) {
+        lines.push(`#### ${analysis.skillName} (${analysis.matchedLogCount} 条日志)`);
+        lines.push(analysis.analysisContent);
+        lines.push('');
+      }
+    }
 
     // Show top matches (up to 20)
     if (result.matches.length > 0) {
