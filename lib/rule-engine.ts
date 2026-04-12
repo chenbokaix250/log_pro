@@ -1,4 +1,5 @@
 import { LogEntry } from './log-parser';
+import { AnalysisSkill, AnalysisResult } from './types';
 
 export interface RuleConfig {
   name: string;
@@ -9,6 +10,7 @@ export interface RuleConfig {
     customPattern?: string; // User-defined custom regex pattern
   };
   semantic?: string;      // Natural language description for AI analysis
+  analysisSkills?: AnalysisSkill[];
 }
 
 export interface MatchResult {
@@ -30,6 +32,7 @@ export interface FileProcessResult {
   status: 'completed' | 'error';
   error?: string;
   processingTime: number;
+  analysisResults?: AnalysisResult[];
 }
 
 // Build regex pattern from rule config
