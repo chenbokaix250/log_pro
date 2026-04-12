@@ -19,7 +19,7 @@ export interface BailianResponse {
 const BAILIAN_API_URL = process.env.BAILIAN_API_URL || 'https://coding.dashscope.aliyuncs.com/apps/anthropic/v1/messages';
 
 // Add timeout controller
-async function fetchWithTimeout(url: string, options: RequestInit, timeout = 60000): Promise<Response> {
+async function fetchWithTimeout(url: string, options: RequestInit, timeout = 90000): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -58,7 +58,7 @@ export async function callBailian(request: BailianRequest): Promise<BailianRespo
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify(body),
-  }, 60000);
+  }, 90000);
 
   if (!response.ok) {
     const error = await response.text();
