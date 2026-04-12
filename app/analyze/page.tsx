@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { PRESET_SKILLS, isSkillRecommended } from '@/lib/preset-skills';
-import { AnalysisSkill } from '@/lib/types';
+import { AnalysisSkill, StoredSkill } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -177,7 +177,18 @@ function AnalyzeContent() {
   }, [sessionId]);
 
   useEffect(() => {
+    // 加载预设 Skills
     setAnalysisSkills(PRESET_SKILLS.map(s => ({ ...s, enabled: false })));
+
+    // 加载持久化的自定义 Skills
+    fetch('/api/skills')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.skills) {
+          setCustomSkills(data.skills);
+        }
+      })
+      .catch(console.error);
   }, []);
 
   const generateRule = useCallback(async () => {
@@ -355,18 +366,71 @@ function AnalyzeContent() {
     );
   }, []);
 
-  const saveCustomSkill = useCallback((skill: AnalysisSkill) => {
-    if (editingSkill) {
-      setCustomSkills(prev => prev.map(s => s.id === skill.id ? skill : s));
-    } else {
-      setCustomSkills(prev => [...prev, { ...skill, id: `custom-${Date.now()}` }]);
+  const saveCustomSkill = useCallback(async (skillData: Partial<StoredSkill>) => {
+    if (!skillData.name || !skillData.promptTemplate) {
+      alert('请填写名称和提示词模板');
+      return;
     }
-    setDialogOpen(false);
-    setEditingSkill(null);
+
+    try {
+      if (editingSkill) {
+        // 编辑模式 - 调用 PUT API
+        const response = await fetch('/api/skills', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: editingSkill.id, skill: { ...editingSkill, ...skillData } }),
+        });
+        const data = await response.json();
+        if (data.success) {
+          setCustomSkills(prev => prev.map(s =>
+            s.id === editingSkill.id
+              ? { ...s, ...skillData, updatedAt: new Date().toISOString() }
+              : s
+          ));
+          setDialogOpen(false);
+          setEditingSkill(null);
+        } else {
+          alert('保存失败: ' + data.error);
+        }
+      } else {
+        // 新建模式 - 调用 POST API
+        const response = await fetch('/api/skills', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(skillData),
+        });
+        const data = await response.json();
+        if (data.success) {
+          setCustomSkills(prev => [...prev, data.skill]);
+          setDialogOpen(false);
+          setEditingSkill(null);
+        } else {
+          alert('创建失败: ' + data.error);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to save skill:', error);
+      alert('操作失败');
+    }
   }, [editingSkill]);
 
-  const deleteCustomSkill = useCallback((skillId: string) => {
-    setCustomSkills(prev => prev.filter(s => s.id !== skillId));
+  const deleteCustomSkill = useCallback(async (skillId: string) => {
+    try {
+      const response = await fetch('/api/skills', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: skillId }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        setCustomSkills(prev => prev.filter(s => s.id !== skillId));
+      } else {
+        alert('删除失败: ' + data.error);
+      }
+    } catch (error) {
+      console.error('Failed to delete skill:', error);
+      alert('删除失败');
+    }
   }, []);
 
   const openEditDialog = useCallback((skill: AnalysisSkill) => {
